@@ -18,7 +18,9 @@ function loadBuildConfig() {
   const config = {};
 
   if (!fs.existsSync(envPath)) {
-    throw new Error(`Missing .env file. Create one with the required variables: ${requiredEnvVars.join(", ")}`);
+    throw new Error(
+      `Missing .env file. Create one with the required variables: ${requiredEnvVars.join(", ")}`,
+    );
   }
 
   const envRaw = fs.readFileSync(envPath, "utf8");
@@ -36,7 +38,10 @@ function loadBuildConfig() {
     }
 
     const key = trimmed.slice(0, separatorIndex).trim();
-    const value = trimmed.slice(separatorIndex + 1).trim().replace(/^['\"]|['\"]$/g, "");
+    const value = trimmed
+      .slice(separatorIndex + 1)
+      .trim()
+      .replace(/^['\"]|['\"]$/g, "");
 
     if (value) {
       config[key] = value;
@@ -52,9 +57,19 @@ function loadBuildConfig() {
   return config;
 }
 
+function injectEnvs(text) {
+  if (haveEnvVars) {
+    for (const [key, value] of Object.entries(buildConfig)) {
+      const placeholder = `__${key}__`;
+      text = text.replace(new RegExp(placeholder, "g"), value);
+    }
+  }
+  return text;
+}
+
 function readSourceManifest() {
-  const raw = fs.readFileSync(sourceManifestPath, "utf8");
-  return JSON.parse(raw);
+  const manifest = injectEnvs(fs.readFileSync(sourceManifestPath, "utf8"));
+  return JSON.parse(manifest);
 }
 
 function ensureDir(dirPath) {
@@ -69,13 +84,9 @@ function copySharedFiles(targetDir, buildConfig) {
   for (const sourcePath of sharedFiles) {
     const targetPath = path.join(targetDir, path.basename(sourcePath));
 
-    if (haveEnvVars && sourcePath.endsWith(".js")) {
-      let raw = fs.readFileSync(sourcePath, "utf8");
-      for (const [key, value] of Object.entries(buildConfig)) {
-        const placeholder = `__${key}__`;
-        raw = raw.replace(new RegExp(placeholder, "g"), value);
-      }
-      fs.writeFileSync(targetPath, raw, "utf8");
+    if (haveEnvVars) {
+      let fileContent = injectEnvs(fs.readFileSync(sourcePath, "utf8"));
+      fs.writeFileSync(targetPath, fileContent, "utf8");
     } else {
       fs.copyFileSync(sourcePath, targetPath);
     }
@@ -93,11 +104,13 @@ function getAllFiles(dir, endsWith, excludeFiles) {
       files.push(...getAllFiles(entryPath, endsWith, excludeFiles));
       continue;
     }
-  
-    if (entry.isFile() 
-      && (!endsWith || entry.name.endsWith(endsWith))
-      && (!excludeFiles || !excludeFiles.some((exclude) => entry.name.endsWith(exclude)))) 
-    {
+
+    if (
+      entry.isFile() &&
+      (!endsWith || entry.name.endsWith(endsWith)) &&
+      (!excludeFiles ||
+        !excludeFiles.some((exclude) => entry.name.endsWith(exclude)))
+    ) {
       files.push(entryPath);
     }
   }
@@ -114,7 +127,6 @@ function rewriteApisForChrome(targetDir) {
     fs.writeFileSync(filePath, rewritten, "utf8");
   }
 }
-
 
 function buildChrome(sourceManifest, buildConfig) {
   const chromeManifest = JSON.parse(JSON.stringify(sourceManifest));
@@ -148,7 +160,9 @@ function cleanDist() {
 
 function createArchiveFromDir(sourceDir, archivePath, archiveLabel) {
   if (!fs.existsSync(sourceDir)) {
-    throw new Error(`Cannot create ${archiveLabel} archive. Missing directory: ${sourceDir}`);
+    throw new Error(
+      `Cannot create ${archiveLabel} archive. Missing directory: ${sourceDir}`,
+    );
   }
 
   if (fs.existsSync(archivePath)) {
@@ -158,16 +172,26 @@ function createArchiveFromDir(sourceDir, archivePath, archiveLabel) {
   const archiveExt = path.extname(archivePath).toLowerCase();
 
   if (process.platform === "win32") {
-    const tempArchivePath = archiveExt === ".zip" ? archivePath : `${archivePath}.zip`;
+    const tempArchivePath =
+      archiveExt === ".zip" ? archivePath : `${archivePath}.zip`;
     const psCommand = `Compress-Archive -Path '${sourceDir.replace(/'/g, "''")}\\*' -DestinationPath '${tempArchivePath.replace(/'/g, "''")}' -Force`;
     const result = spawnSync(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psCommand],
-      { stdio: "inherit" }
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        psCommand,
+      ],
+      { stdio: "inherit" },
     );
 
     if (result.status !== 0) {
-      throw new Error(`Failed to create ${archiveLabel} archive with PowerShell.`);
+      throw new Error(
+        `Failed to create ${archiveLabel} archive with PowerShell.`,
+      );
     }
 
     if (tempArchivePath !== archivePath) {
@@ -183,7 +207,9 @@ function createArchiveFromDir(sourceDir, archivePath, archiveLabel) {
   });
 
   if (result.status !== 0) {
-    throw new Error(`Failed to create ${archiveLabel} archive. Install "zip" or run build on Windows.`);
+    throw new Error(
+      `Failed to create ${archiveLabel} archive. Install "zip" or run build on Windows.`,
+    );
   }
 }
 
